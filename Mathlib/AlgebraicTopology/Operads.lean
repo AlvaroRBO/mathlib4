@@ -1,5 +1,5 @@
 import Mathlib.CategoryTheory.Monad.Basic
- import Mathlib.Data.Opposite
+import Mathlib.Data.Opposite
 
 universe u u' v v'
 
@@ -13,7 +13,7 @@ instance : Monad List  where
 
 class MultiQuiver (V : Type u) where
   /-- The type of vertices/operation/Multimorphisms between a given multiple sources and target. -/
-  MHom : (List V) → V → Sort v
+  MHom : (List V) → V → Type v
 
 infixr:10 " m⟶ " => MultiQuiver.MHom
 
@@ -33,9 +33,9 @@ lemma mk_map {V W : Type*} [MultiQuiver V] [MultiQuiver W] {obj : V → W} {map}
 
 def equalityToListEquality {V W : Type*} (F G : V → W) (X : List V) (h : ∀ a, F a = G a)  :
     List.map F X = List.map G X := by
-      simp only [List.map_inj_left]
-      intro v _
-      exact h v
+  simp only [List.map_inj_left]
+  intro v _
+  exact h v
 
 @[ext (iff := false)]
 theorem ext {V : Type*} [MultiQuiver V] {W : Type*} [MultiQuiver W] {F G : PreMultifunctor V W}
@@ -60,8 +60,8 @@ theorem ext {V : Type*} [MultiQuiver V] {W : Type*} [MultiQuiver W] {F G : PreMu
 def id (V : Type*) [MultiQuiver V] : PreMultifunctor V V where
   obj X := X
   map {X Y} f := by
-
-    simp only [List.map_id_fun', id_eq]
+    simp only [List.map_id_fun']
+    simp only [id_eq]
     exact f
 
 instance (V : Type*) [MultiQuiver V] : Inhabited (PreMultifunctor V V) :=
@@ -70,15 +70,14 @@ instance (V : Type*) [MultiQuiver V] : Inhabited (PreMultifunctor V V) :=
 lemma list_functoriality {U : Type*} [MultiQuiver U] {V : Type*} [MultiQuiver V]
      {W : Type*} [MultiQuiver W](F : PreMultifunctor U V) (G : PreMultifunctor V W) (X : List U) :
     List.map G.obj (List.map F.obj X) = List.map (fun Y ↦ G.obj (F.obj Y)) X := by
-      simp [List.map_map]
+  simp [List.map_map]
 
 /-- Composition of morphisms between quivers. -/
 @[simps]
 def comp {U : Type*} [MultiQuiver U] {V : Type*} [MultiQuiver V] {W : Type*} [MultiQuiver W]
     (F : PreMultifunctor U V) (G : PreMultifunctor V W) : PreMultifunctor U W where
   obj X := G.obj (F.obj X)
-  map := by
-    intro X Y f
+  map f := by
     dsimp
     rw [← list_functoriality]
     exact (G.map (F.map f))
@@ -88,33 +87,55 @@ theorem comp_id {U V : Type*} [MultiQuiver U] [MultiQuiver V] (F : PreMultifunct
     comp F (id _) = F := by
   refine ext (congrFun rfl) ?h_map
   intro X Y f
-  simp only [comp_obj, id_obj, comp_map, Function.comp_apply, id_map, eq_mpr_eq_cast,
-      eq_mp_eq_cast, cast_cast, cast_eq, id_eq]
+  simp only [comp_obj]
+  simp only [id_obj]
+  simp only [comp_map]
+  simp only [id_map]
+  simp only [eq_mpr_eq_cast]
+  simp only [cast_cast]
+  simp only [cast_eq]
+  simp only [id_eq]
 
 
--- @[simp]
--- lemma id_comp_map {U V : Type*} [MultiQuiver U] [MultiQuiver V] (F : PreMultifunctor U V)
---     (X : List U)(Y : U)(f : X m⟶ Y) : (comp (id U) F).map f = F.map f := by
---       sorry
+-- Eq.symm (id.proof_1 U) : (X m⟶ Y) = (List.map (fun X ↦ X) X m⟶ Y)
+-- cast (X m⟶ Y) (List.map (fun X ↦ X) X m⟶ Y) ⋯ f : List.map (fun X ↦ X) X m⟶ Y
+@[simp]
+lemma Post_comp {U V : Type*} [MultiQuiver U] [MultiQuiver V] (F : PreMultifunctor U V)
+    (X : List U) (Y : U) : ((List.map F.obj X m⟶ F.obj Y) =
+    (List.map F.obj (List.map (fun X ↦ X) X) m⟶ F.obj Y)) :=
+    by
+      simp only [List.map_id_fun', id_eq]
+
+
+@[simp]
+lemma map_cast_rev {U V : Type*} [MultiQuiver U] [MultiQuiver V] (F : PreMultifunctor U V)
+    (X : List U) (Y : U) (f : X m⟶ Y) (h : (X m⟶ Y) = (List.map (fun X ↦ X) X m⟶ Y)) :
+    F.map (cast h f) = cast (Post_comp F X Y) (F.map f) := by
+    refine eq_cast_iff_heq.mpr ?_
+    sorry
+
 
 
 @[simp]
 theorem id_comp {U V : Type*} [MultiQuiver U] [MultiQuiver V] (F : PreMultifunctor U V) :
     comp (id _) F = F := by
-  fapply ext
-  . intro X
-    rfl
-  . intro X Y f
-    simp only [comp_obj, id_obj, comp_map, id_map, eq_mpr_eq_cast, id_eq]
-    refine cast_eq_iff_heq.mpr ?h_map.a
-    have h : cast (Eq.symm (id.proof_1 U) : (X m⟶ Y) = (List.map (fun X ↦ X) X m⟶ Y)) (f)= f := rfl
+  refine ext (congrFun rfl) ?h_map
+  intro X Y f
+  simp only [comp_obj, id_obj, comp_map, id_map]
+  simp only [id_eq]
+  simp only [eq_mpr_eq_cast]
+  simp only [map_cast_rev, cast_cast, cast_eq]
+
 
 
 @[simp]
-theorem comp_assoc {U V W Z : Type*} [Quiver U] [Quiver V] [Quiver W] [Quiver Z]
-    (F : Prefunctor U V) (G : Prefunctor V W) (H : Prefunctor W Z) :
-    (F.comp G).comp H = F.comp (G.comp H) :=
-  rfl
+theorem comp_assoc {U V W Z : Type*} [MultiQuiver U] [MultiQuiver V] [MultiQuiver W] [MultiQuiver Z]
+    (F : PreMultifunctor U V) (G : PreMultifunctor V W) (H : PreMultifunctor W Z) :
+    comp (comp F G) H = comp F (comp G H) := by
+    refine ext (congrFun rfl) ?h_map
+    intro X Y f
+    simp only [comp_obj, comp_map, eq_mpr_eq_cast, id_eq, cast_cast]
+    dsimp?
 
 
 end PreMultiFunctor
